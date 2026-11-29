@@ -69,7 +69,12 @@ module Int_test = struct
       check_value "test_mul" (int 9) (Eval.binop Ty_int Mul (int 3) (int 3))
     in
     let test_div () =
-      check_value "test_div" (int 2) (Eval.binop Ty_int Div (int 6) (int 3))
+      check_value "test_div" (int 2) (Eval.binop Ty_int Div (int 6) (int 3));
+      (* Euclidean division, as in SMT-LIB *)
+      check_value "test_div_neg" (int (-3))
+        (Eval.binop Ty_int Div (int (-7)) (int 3));
+      check_value "test_div_neg_divisor" (int 2)
+        (Eval.binop Ty_int Div (int (-12)) (int (-8)))
     in
     let test_divide_by_zero () =
       Alcotest.check_raises "test_divide_by_zero" Division_by_zero (fun () ->
@@ -77,7 +82,14 @@ module Int_test = struct
         () )
     in
     let test_rem () =
-      check_value "test_rem" (int 0) (Eval.binop Ty_int Rem (int 6) (int 3))
+      check_value "test_rem" (int 0) (Eval.binop Ty_int Rem (int 6) (int 3));
+      (* [rem] is [mod] with the sign of the divisor, as in z3 *)
+      check_value "test_rem_neg" (int 2)
+        (Eval.binop Ty_int Rem (int (-7)) (int 3));
+      check_value "test_rem_neg_divisor" (int (-7))
+        (Eval.binop Ty_int Rem (int (-1)) (int (-8)));
+      check_value "test_mod_neg_divisor" (int 7)
+        (Eval.binop Ty_int Mod (int (-1)) (int (-8)))
     in
     let test_pow () =
       check_value "test_pow" (int 8) (Eval.binop Ty_int Pow (int 2) (int 3))

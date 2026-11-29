@@ -39,3 +39,9 @@
  (modules test_altergo_fuzz)
  (libraries smtml)
  (build_if %{lib-available:alt-ergo-lib}))
+
+(test
+ (name test_z3_fuzz)
+ (modules test_z3_fuzz)
+ (libraries smtml zarith)
+ (build_if %{lib-available:z3}))

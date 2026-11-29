@@ -204,7 +204,9 @@ module M = struct
 
       let mod_ e1 e2 = Z3.Arithmetic.Integer.mk_mod ctx e1 e2
 
-      let pow e1 e2 = Z3.Arithmetic.mk_power ctx e1 e2
+      (* z3's power is real-valued, even on integers *)
+      let pow e1 e2 =
+        Z3.Arithmetic.Real.mk_real2int ctx (Z3.Arithmetic.mk_power ctx e1 e2)
 
       let lt e1 e2 = Z3.Arithmetic.mk_lt ctx e1 e2
 

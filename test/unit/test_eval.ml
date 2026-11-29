@@ -548,11 +548,19 @@ module Str_test = struct
   let cvtop =
     let test_string_to_code () =
       check_value "test_string_to_code" (int 97)
-        (Eval.cvtop Ty_str String_to_code (str "a"))
+        (Eval.cvtop Ty_str String_to_code (str "a"));
+      check_value "test_string_to_code_empty" (int (-1))
+        (Eval.cvtop Ty_str String_to_code (str ""));
+      check_value "test_string_to_code_long" (int (-1))
+        (Eval.cvtop Ty_str String_to_code (str "ab"))
     in
     let test_string_from_code () =
       check_value "test_string_from_code" (str "b")
-        (Eval.cvtop Ty_str String_from_code (int 98))
+        (Eval.cvtop Ty_str String_from_code (int 98));
+      check_value "test_string_from_code_negative" (str "")
+        (Eval.cvtop Ty_str String_from_code (int (-1)));
+      check_value "test_string_from_code_too_large" (str "")
+        (Eval.cvtop Ty_str String_from_code (int 196608))
     in
     let test_string_to_int () =
       check_value "test_string_to_int" (int 98)

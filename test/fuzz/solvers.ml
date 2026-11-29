@@ -15,18 +15,58 @@ type t =
   ; check : Expr.t list -> answer
   }
 
+(* [with_timeout ~timeout f] runs [f] in a child process, killed after
+   [timeout] milliseconds. Backends do not reliably honour their own timeout
+   parameter (Alt-Ergo and Bitwuzla ignore it), and a crash of the solver is
+   reported instead of killing the fuzzer. *)
+let with_timeout ~timeout f =
+  let input, output = Unix.pipe ~cloexec:true () in
+  match Unix.fork () with
+  | 0 ->
+    Unix.close input;
+    let result = try Ok (f ()) with exn -> Error (Printexc.to_string exn) in
+    let output = Unix.out_channel_of_descr output in
+    Marshal.to_channel output result [];
+    close_out output;
+    Unix._exit 0
+  | pid ->
+    Unix.close output;
+    let input = Unix.in_channel_of_descr input in
+    let result =
+      match
+        Unix.select
+          [ Unix.descr_of_in_channel input ]
+          [] []
+          (Float.of_int timeout /. 1000.)
+      with
+      | [], _, _ ->
+        Unix.kill pid Sys.sigkill;
+        None
+      | _ -> (
+        match (Marshal.from_channel input : (_, string) result) with
+        | result -> Some result
+        | exception End_of_file -> Some (Error "the solver crashed") )
+    in
+    close_in input;
+    ignore (Unix.waitpid [] pid);
+    result
+
 let make ~timeout kind =
   let module Mappings = (val Solver_dispatcher.mappings_of_solver kind) in
   let module Mappings = Mappings.Fresh.Make () in
   let module Solver = Solver.Batch (Mappings) in
-  let params = Params.set (Params.default ()) Timeout timeout in
   let check exprs =
-    (* Not every backend implements [reset], so each query gets its own
-       solver. *)
-    let solver = Solver.create ~params () in
-    match Solver.check solver exprs with
-    | `Sat -> `Sat (Solver.model solver)
-    | (`Unsat | `Unknown) as answer -> answer
+    let solve () =
+      (* A fresh solver per query, as not every backend implements [reset]. *)
+      let solver = Solver.create () in
+      match Solver.check solver exprs with
+      | `Sat -> `Sat (Solver.model solver)
+      | (`Unsat | `Unknown) as answer -> answer
+    in
+    match with_timeout ~timeout solve with
+    | None -> `Unknown
+    | Some (Ok answer) -> answer
+    | Some (Error msg) -> Crowbar.failf "%a: %s" Solver_type.pp kind msg
   in
   { kind; check }
 

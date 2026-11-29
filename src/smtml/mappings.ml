@@ -1045,6 +1045,9 @@ module Make (M_with_make : M_with_make) : S_with_fresh = struct
         Smap.iter
           (fun (sym : Symbol.t) decl ->
             match decl with
+            | _ when match sym.namespace with Var -> true | _ -> false ->
+              (* Bound variables have no value in a model *)
+              ()
             | Func _ ->
               (* TODO: support models/values for uninterpreted functions *)
               ()

@@ -16,3 +16,18 @@ let () =
   let expr = Typed.String.eq s (Typed.String.sub s ~pos:i ~len) in
   let solver = Z3.create () in
   assert (Z3.check solver [ Typed.Unsafe.unwrap expr ] = `Sat)
+
+(* Models used to give values to bound variables. *)
+let () =
+  let x = Typed.Int.symbol (Symbol.make_const Ty_int "x") in
+  let v = Typed.var Typed.Types.int "v" in
+  let expr = Typed.Bool.exists [ v ] (Typed.Int.lt x v) in
+  let solver = Z3.create () in
+  assert (Z3.check solver [ Typed.Unsafe.unwrap expr ] = `Sat);
+  match Z3.model solver with
+  | None -> assert false
+  | Some model ->
+    let is_var (s : Symbol.t) =
+      match s.namespace with Var -> true | _ -> false
+    in
+    assert (not (List.exists is_var (Model.get_symbols model)))

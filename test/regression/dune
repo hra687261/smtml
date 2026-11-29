@@ -33,3 +33,9 @@
   test_issue_658
   test_issue_ext_rotate)
  (libraries alcotest fmt smtml zarith))
+
+(test
+ (name test_altergo_fuzz)
+ (modules test_altergo_fuzz)
+ (libraries smtml)
+ (build_if %{lib-available:alt-ergo-lib}))

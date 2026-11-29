@@ -424,8 +424,13 @@ module Make (M_with_make : M_with_make) : S_with_fresh = struct
           | Popcnt -> popcnt bitwidth t
           | Neg -> Bitv.neg t
           | Not -> Bitv.lognot t
-          | Rotl n -> Bitv.rotate_left n t
-          | Rotr n -> Bitv.rotate_right n t
+          | Rotl n ->
+            (* SMT-LIB requires a non-negative rotation amount *)
+            let n = Bitvector.normalize_shift_amount (Z.of_int n) bitwidth in
+            Bitv.rotate_left n t
+          | Rotr n ->
+            let n = Bitvector.normalize_shift_amount (Z.of_int n) bitwidth in
+            Bitv.rotate_right n t
           | op ->
             Fmt.failwith {|%s: Unsupported %s operator "%a"|} __MODULE__
               __FUNCTION__ Unop.pp op

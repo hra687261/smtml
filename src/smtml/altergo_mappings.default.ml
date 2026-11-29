@@ -175,8 +175,19 @@ module M = struct
                 m )
             c
 
+      (* Abstract values stand for "any value of their type", we pick one. *)
+      let default_dvalue (ty : AEL.Ty.t) : DM.Value.t =
+        match ty with
+        | Tbool -> DM.Bool.mk false
+        | Tint -> DM.Int.mk Z.zero
+        | Treal -> DM.Real.mk Q.zero
+        | Tbitv n -> DM.Bitv.mk n Z.zero
+        | ty ->
+          Fmt.failwith "Altergo_mappings: default_dvalue(%a)" AEL.Ty.print ty
+
       let ae_expr_to_dvalue e : DM.Value.t =
         match AEL.Expr.term_view e with
+        | { f = Name { ns = Abstract; _ }; ty; _ } -> default_dvalue ty
         | { f = True; _ } -> DM.Bool.mk true
         | { f = False; _ } -> DM.Bool.mk false
         | { f = Int z; _ } -> DM.Int.mk z

@@ -547,7 +547,9 @@ module DolmenIntf = struct
               | Some _ -> acc
               | None -> DM.Model.Cst.add c (get_defval c) acc )
             | Func _ -> acc
-            | Sym _ -> assert false )
+            | Sym _ ->
+              (* Bound variables have no value in a model *)
+              acc )
           ctx m
       in
       let env =

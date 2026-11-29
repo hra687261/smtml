@@ -32,3 +32,12 @@ let () =
   with
   | `Model _ -> ()
   | `Unsat | `Unknown -> assert false
+
+(* Building the model of a quantified formula used to fail. *)
+let () =
+  let x = Typed.Int.symbol (Symbol.make_const Ty_int "x") in
+  let v = Typed.var Typed.Types.int "v" in
+  let expr = Typed.Bool.exists [ v ] (Typed.Int.eq v x) in
+  let solver = Altergo.create () in
+  assert (Altergo.check solver [ Typed.Unsafe.unwrap expr ] = `Sat);
+  assert (Option.is_some (Altergo.model solver))

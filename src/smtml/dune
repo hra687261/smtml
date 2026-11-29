@@ -53,6 +53,7 @@
   solver_type
   statistics
   symbol
+  theory
   ty
   typed
   utils

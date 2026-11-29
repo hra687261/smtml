@@ -1,388 +1,405 @@
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
+
+open Smtml
 open Crowbar
 open Crowbar.Syntax
+module Bv32 = Op.Bv (Typed.Bitv32)
+module Bv64 = Op.Bv (Typed.Bitv64)
 
-(* Basics *)
-let symbol_bv32_ (state : State.t) =
-  let+ symbol = state.bv32_names in
-  Smtml.Typed.Bitv32.symbol symbol
+let one_of l = choose (List.map const l)
 
-let symbol_bool (state : State.t) =
-  let+ symbol = state.bool_names in
-  Smtml.Typed.Bool.symbol symbol
+let unop ops x =
+  let+ op = one_of ops
+  and+ x in
+  op x
 
-let gen_float_nbr =
-  let+ v = float in
-  Smtml.Typed.Float32.of_float v
+let binop ops x =
+  let+ op = one_of ops
+  and+ x
+  and+ y = x in
+  op x y
 
-let symbol_f32 (state : State.t) =
-  let+ symbol = state.float32_names in
-  Smtml.Typed.Float32.symbol symbol
+let ite cond x =
+  let+ c = cond
+  and+ t = x
+  and+ e = x in
+  Typed.Bool.ite c t e
 
-let symbol_int (state : State.t) =
-  let+ symbol = state.int_names in
-  Logs.debug (fun m -> m "symbol int");
-  Smtml.Typed.Int.symbol symbol
+(* [alts] only keeps the alternatives whose condition holds. *)
+let alts l =
+  choose_ (List.filter_map (fun (b, g, w) -> if b then Some (g, w) else None) l)
 
-let gen_int_nbr =
-  let+ v = int in
-  Logs.debug (fun m -> m "gen_int_nbr");
-  Smtml.Typed.Int.v (Z.of_int v)
+let small_int =
+  let+ n = range 17 in
+  n - 8
 
-let symbol_f64 (state : State.t) =
-  let+ symbol = state.float64_names in
-  Smtml.Typed.Float64.symbol symbol
+let int_lit =
+  let+ n = choose [ small_int; int ] in
+  Typed.Int.v (Z.of_int n)
 
-let gen_float64_nbr =
-  let+ v = float in
-  Smtml.Typed.Float64.of_float v
+let nonzero_int_lit =
+  let+ n = small_int in
+  Typed.Int.v (Z.of_int (if n = 0 then 1 else n))
 
-let gen_bv_nbr =
-  let+ v = int32 in
-  Smtml.Typed.Bitv32.of_int32 v
+let real_lit =
+  let+ n = small_int
+  and+ d = range ~min:1 4 in
+  Typed.Real.v (Float.of_int n /. Float.of_int d)
 
-type symbol_type =
-  | Bool
-  | Bv32
-  | F32
-  | F64
-  | Int
+let nonzero_real_lit =
+  let+ n = range ~min:1 8
+  and+ d = range ~min:1 4 in
+  Typed.Real.v (Float.of_int n /. Float.of_int d)
 
-let gen_symbol_type theory =
-  match theory with
-  | Theory.LIA -> choose [ const Int ]
-  | _ -> choose [ const Bool; const Bv32; const F32; const F64; const Int ]
+let string_lit =
+  let+ chars = list (one_of [ 'a'; 'b'; 'c' ]) in
+  Typed.String.v (Stdlib.String.of_seq (List.to_seq chars))
 
-(* Integers *)
-
-let int_expr (state : State.t) =
-  fix (fun int_expr ->
-    (* Logs.debug (fun m -> m "int_expr"); *)
-    let int_bin_expr =
-      let* op = Op.binop_int in
-      Logs.debug (fun m -> m "int bin expr");
-      let+ left = int_expr
-      and+ right = int_expr in
-      (* Logs.debug (fun m -> m "int_bin_expr"); *)
-      op left right
-    in
-
-    let int_unop_expr =
-      let+ op = Op.unop_int
-      and+ expr = int_expr in
-      Logs.debug (fun m -> m "int_unop_expr");
-      op expr
-    in
-
-    choose_
-      [ (const (Smtml.Typed.Int.v (Z.of_int 42)), 1)
-      ; (int_bin_expr, 100)
-      ; (int_unop_expr, 90)
-      ; (symbol_int state, 5)
-      ; (gen_int_nbr, 2)
-      ] )
-
-(* BV32 *)
-let rec bv32_expr (state : State.t) =
-  fix (fun bv32_expr ->
-    (* Logs.debug (fun m -> m "bv32_expr"); *)
-    let bv32_bin_expr =
-      let+ op = Op.bv32_binop
-      and+ left = bv32_expr
-      and+ right = bv32_expr in
-      op left right
-    in
-
-    let bv32_unop_expr =
-      let+ op = Op.bv32_unop
-      and+ expr = bv32_expr in
-      op expr
-    in
-
-    let gen_rotate =
-      let+ op = Op.rotate
-      and+ left = int32
-      and+ right = bv32_expr in
-      let left = Int32.to_int left in
-      op left right
-    in
-
-    let float32_tobv32 =
-      let op = Smtml.Typed.Float32.to_bv in
-      let+ expr = float32_expr_convert state in
-      op expr
-    in
-    let expr_allows_bv32 state =
-      let l =
-        [ const (Smtml.Typed.Bitv32.of_int32 42l)
-        ; bv32_bin_expr
-        ; bv32_unop_expr
-        ; symbol_bv32_ state
-        ; gen_bv_nbr
-        ; gen_rotate
-        ]
-      in
-      (*TODO float32_tobv32 :: l *)
-      if Theory.has_fp state.theory then l @ [ float32_tobv32 ] else l
-    in
-    choose (expr_allows_bv32 state) )
-
-and float32_expr_convert (state : State.t) =
-  fix (fun float32_expr ->
-    (* Logs.debug (fun m -> m "float32_expr"); *)
-    let float32_binexpr =
-      let+ op = Op.binop_float32
-      and+ left = float32_expr
-      and+ right = float32_expr in
-      op left right
-    in
-
-    let float32_unop_expr =
-      let+ op = Op.unop_float32
-      and+ expr = float32_expr in
-      op expr
-    in
-    choose
-      [ const (Smtml.Typed.Float32.of_float 42.)
-      ; gen_float_nbr
-      ; symbol_f32 state
-      ; float32_binexpr
-      ; float32_unop_expr
-      ] )
-
-(* F32 *)
-and float32_expr (state : State.t) =
-  fix (fun float32_expr ->
-    (* Logs.debug (fun m -> m "float32_expr"); *)
-    let float32_binexpr =
-      let+ op = Op.binop_float32
-      and+ left = float32_expr
-      and+ right = float32_expr in
-      op left right
-    in
-
-    let float32_unop_expr =
-      let+ op = Op.unop_float32
-      and+ expr = float32_expr in
-      op expr
-    in
-
-    let bv32expr_to_float32 =
-      let+ op = Op.float32_convert
-      and+ expr = bv32_expr state in
-      op expr
-    in
-    let expr_allows_float32 state =
-      let l =
-        [ const (Smtml.Typed.Float32.of_float 42.)
-        ; gen_float_nbr
-        ; symbol_f32 state
-        ; float32_binexpr
-        ; float32_unop_expr
-        ]
-      in
-      if Theory.has_bv state.theory then l @ [ bv32expr_to_float32 ] else l
-    in
-    choose (expr_allows_float32 state) )
-
-(* F64 *)
-let float64_expr (state : State.t) =
-  fix (fun float64_expr ->
-    (* Logs.debug (fun m -> m "float64_expr..."); *)
-    let float64_binexpr =
-      let+ op = Op.binop_float64
-      and+ left = float64_expr
-      and+ right = float64_expr in
-      op left right
-    in
-
-    let float64_unop_expr =
-      let+ op = Op.unop_float64
-      and+ expr = float64_expr in
-      op expr
-    in
-
-    let float32_to_float64 =
-      let op = Smtml.Typed.Float64.promote_f32 in
-      let+ expr = float32_expr state in
-      op expr
-    in
-
-    let bv32_to_float64 =
-      let+ op = Op.bv32_to_float64
-      and+ expr = bv32_expr state in
-      op expr
-    in
-    let expr_allows_float64 state =
-      let l =
-        [ const (Smtml.Typed.Float64.of_float 42.)
-        ; gen_float64_nbr
-        ; symbol_f64 state
-        ; float64_binexpr
-        ; float64_unop_expr
-        ; float32_to_float64
-        ]
-      in
-      if Theory.has_bv state.theory then l @ [ bv32_to_float64 ] else l
-    in
-    choose (expr_allows_float64 state) )
-
-let rec boolean_expr (state : State.t) =
-  fix (fun boolean_expr ->
-    Logs.debug (fun m -> m "boolean_expr...");
-    (* Booleans *)
-    let bool_bin_expr =
-      let+ op = Op.bool_binop
-      and+ left = boolean_expr
-      and+ right = boolean_expr in
-      op left right
-    in
-
-    let bool_unop_expr =
-      let+ op = Op.bool_unop
-      and+ expr = boolean_expr in
-      op expr
-    in
-
-    (* Mixing things *)
-    let int_bool_bin =
-      let+ op = Op.int_bool_bin
-      and+ left = int_expr state
-      and+ right = int_expr state in
-      op left right
-    in
-
-    let gen_bv32_expr =
-      let+ op = Op.bv32_bool_bin
-      and+ left = bv32_expr state
-      and+ right = bv32_expr state in
-      op left right
-    in
-
-    let float32_bool_bin =
-      let+ op = Op.float32_bool_bin
-      and+ left = float32_expr state
-      and+ right = float32_expr state in
-      op left right
-    in
-
-    let float32_bool_unop =
-      let+ op = Op.float32_bool_unop
-      and+ expr = float32_expr state in
-      op expr
-    in
-
-    let float64_bool_bin =
-      let+ op = Op.float64_bool_bin
-      and+ left = float64_expr state
-      and+ right = float64_expr state in
-      op left right
-    in
-
-    let float64_bool_unop =
-      let+ op = Op.float64_bool_unop
-      and+ expr = float64_expr state in
-      op expr
-    in
-
-    let get_expr_allows state =
-      let l =
-        [ (const Smtml.Typed.Bool.true_, 0)
-        ; (const Smtml.Typed.Bool.false_, 0)
-        ; (bool_bin_expr, 100)
-        ; (bool_unop_expr, 100)
-        ; (symbol_bool state, 5 (* ; gen_let_in state *))
-        ]
-      in
-      if Theory.has_bv state.theory then l @ [ (gen_bv32_expr, 10) ]
-      else if Theory.has_fp state.theory then
-        l
-        @ [ (float32_bool_bin, 10)
-          ; (float32_bool_unop, 5)
-          ; (float64_bool_bin, 10)
-          ; (float64_bool_unop, 5)
-          ]
-      else if Theory.has_qf_lia state.theory then l @ [ (int_bool_bin, 100) ]
-      else if Theory.has_all state.theory then
-        l
-        @ [ (gen_bv32_expr, 10)
-          ; (float32_bool_bin, 10)
-          ; (float32_bool_unop, 5)
-          ; (int_bool_bin, 10)
-          ; (float64_bool_bin, 10)
-          ; (float64_bool_unop, 5)
-          ; (gen_forall state, 5)
-          ; (gen_exist state, 5)
-          ]
-      else if Theory.has_bv state.theory && Theory.has_fp state.theory then
-        l
-        @ [ (gen_bv32_expr, 10)
-          ; (float32_bool_bin, 10)
-          ; (float32_bool_unop, 5)
-          ; (float64_bool_bin, 5)
-          ; (float64_bool_unop, 5)
-          ]
-      else if Theory.has_lia state.theory then
-        l @ [ (int_bool_bin, 10); (gen_forall state, 5); (gen_exist state, 5) ]
-      else l
-    in
-    choose_ (get_expr_allows state) )
-
-and gen_quantifier f symbol_type state =
-  let* x =
-    match symbol_type with
-    | Bool ->
-      let* s = symbol_bool state in
-      const (Smtml.Typed.Unsafe.unwrap s)
-    | Bv32 ->
-      let* s = symbol_bv32_ state in
-      const (Smtml.Typed.Unsafe.unwrap s)
-    | F32 ->
-      let* s = symbol_f32 state in
-      const (Smtml.Typed.Unsafe.unwrap s)
-    | F64 ->
-      let* s = symbol_f64 state in
-      const (Smtml.Typed.Unsafe.unwrap s)
-    | Int ->
-      let* s = symbol_int state in
-      const (Smtml.Typed.Unsafe.unwrap s)
+(* [make state] generates formulas over the symbols of [state]. Generators of
+   every sort are defined together as they refer to each other. *)
+let rec make (state : State.t) =
+  let { Theory.int = int_arith
+      ; real = real_arith
+      ; bv
+      ; fp
+      ; arrays
+      ; strings
+      ; quantifiers
+      } =
+    state.features
   in
-  let* expr = boolean_expr state in
-  let expr = f [ x ] (Smtml.Typed.Unsafe.unwrap expr) in
-  let expr = Smtml.Typed.Unsafe.wrap expr in
-  const expr
-
-and gen_forall state =
-  let* symbol_type = gen_symbol_type state.theory in
-  gen_quantifier Smtml.Expr.forall symbol_type state
-
-and gen_exist state =
-  let* symbol_type = gen_symbol_type state.theory in
-  gen_quantifier Smtml.Expr.exists symbol_type state
-
-(* and gen_let_in state =
-  let* symbol_type =
-    choose [ const Bool; const Bv32; const F32; const F64; const Int ]
+  let has_int = int_arith <> No in
+  let has_real = real_arith <> No in
+  let rec bool =
+    lazy
+      (let bool = unlazy bool in
+       let int = unlazy int_ in
+       let real = unlazy real_ in
+       let bv32 = unlazy bv32 in
+       let bv64 = unlazy bv64 in
+       let f32 = unlazy f32 in
+       let f64 = unlazy f64 in
+       let string = unlazy string in
+       let array = unlazy array in
+       alts
+         [ (true, one_of Typed.Bool.[ true_; false_ ], 1)
+         ; (true, one_of state.bools, 10)
+         ; (true, unop Op.Bool.unops bool, 20)
+         ; (true, binop Op.Bool.binops bool, 40)
+         ; (true, binop [ Typed.Bool.eq ] bool, 5)
+         ; (true, ite bool bool, 5)
+         ; (has_int, binop Op.Int.cmps int, 20)
+         ; (has_real, binop Op.Real.cmps real, 20)
+         ; (bv, binop Bv32.cmps bv32, 20)
+         ; (bv, binop Bv64.cmps bv64, 10)
+         ; (bv, unop [ Typed.Bitv32.to_bool ] bv32, 2)
+         ; (fp, binop Op.Float32.cmps f32, 15)
+         ; (fp, unop Op.Float32.preds f32, 5)
+         ; (fp, binop Op.Float64.cmps f64, 15)
+         ; (fp, unop Op.Float64.preds f64, 5)
+         ; (strings, binop Op.String.cmps string, 20)
+         ; (arrays, binop [ Typed.Bool.eq ] array, 5)
+         ; (quantifiers, quantifier state, 5)
+         ] )
+  and int_ =
+    lazy
+      (let int = unlazy int_ in
+       let scale =
+         let+ op = one_of Op.Int.by_literal
+         and+ x = int
+         and+ k = nonzero_int_lit in
+         op x k
+       in
+       let pow =
+         let+ x = int
+         and+ k = range 4 in
+         Typed.Int.pow x (Typed.Int.v (Z.of_int k))
+       in
+       let index_of =
+         let+ s = unlazy string
+         and+ sub = unlazy string
+         and+ pos = int in
+         Typed.String.index_of s ~sub ~pos
+       in
+       alts
+         [ (true, one_of state.ints, 10)
+         ; (true, int_lit, 5)
+         ; (true, unop Op.Int.linear_unops int, 10)
+         ; (true, binop Op.Int.linear_binops int, 30)
+         ; (true, scale, 10)
+         ; (true, ite (unlazy bool) int, 5)
+         ; (int_arith = Nonlinear, binop Op.Int.nonlinear_binops int, 20)
+         ; (int_arith = Nonlinear, pow, 5)
+         ; (has_real, unop [ Typed.Real.to_int ] (unlazy real_), 3)
+         ; ( strings
+           , unop Typed.String.[ length; to_code; to_int ] (unlazy string)
+           , 5 )
+         ; (strings, index_of, 3)
+         ] )
+  and real_ =
+    lazy
+      (let real = unlazy real_ in
+       let scale =
+         let+ op = one_of Op.Real.by_literal
+         and+ x = real
+         and+ k = nonzero_real_lit in
+         op x k
+       in
+       alts
+         [ (true, one_of state.reals, 10)
+         ; (true, real_lit, 5)
+         ; (true, unop Op.Real.linear_unops real, 10)
+         ; (true, binop Op.Real.linear_binops real, 30)
+         ; (true, scale, 10)
+         ; (true, ite (unlazy bool) real, 5)
+         ; (real_arith = Nonlinear, binop Op.Real.nonlinear_binops real, 20)
+         ; (has_int, unop [ Typed.Int.to_real ] (unlazy int_), 3)
+         ] )
+  and bv32 =
+    lazy
+      (let bv32 = unlazy bv32 in
+       let lit =
+         let+ n = int32 in
+         Typed.Bitv32.of_int32 n
+       in
+       let rotate =
+         let+ op = one_of Bv32.rotates
+         and+ n = choose [ small_int; Crowbar.int ]
+         and+ x = bv32 in
+         op n x
+       in
+       (* Splits two vectors in halves and puts back two of the halves together.
+          The 16-bit halves exercise [extract], [concat] and the extensions. *)
+       let halves =
+         let+ x = bv32
+         and+ y = bv32
+         and+ op =
+           one_of
+             [ (fun (hi : Typed.bitv16 Typed.expr) lo ->
+                 Typed.Bitv16.concat hi lo )
+             ; (fun hi _ -> Typed.Bitv16.zero_extend 16 hi)
+             ; (fun _ lo -> Typed.Bitv16.sign_extend 16 lo)
+             ]
+         in
+         op
+           (Typed.Bitv32.extract x ~high:31 ~low:16)
+           (Typed.Bitv32.extract y ~high:15 ~low:0)
+       in
+       let of_float =
+         let+ op =
+           one_of
+             Typed.Bitv32.
+               [ Typed.Float32.to_bv
+               ; reinterpret_f32
+               ; trunc_sat_f32_s
+               ; trunc_sat_f32_u
+               ]
+         and+ x = unlazy f32 in
+         op x
+       in
+       let select =
+         let+ a = unlazy array
+         and+ i = bv32 in
+         Typed.Arrays.select a i
+       in
+       alts
+         [ (true, one_of state.bv32s, 10)
+         ; (true, lit, 5)
+         ; (true, unop Bv32.unops bv32, 10)
+         ; (true, binop Bv32.binops bv32, 30)
+         ; (true, binop Bv32.shifts bv32, 10)
+         ; (true, rotate, 5)
+         ; (true, halves, 5)
+         ; (true, unop [ Typed.Bitv32.of_bool ] (unlazy bool), 2)
+         ; (true, ite (unlazy bool) bv32, 5)
+         ; (true, unop [ Typed.Bitv32.wrap_i64 ] (unlazy bv64), 3)
+         ; (fp, of_float, 5)
+         ; (arrays, select, 5)
+         ] )
+  and bv64 =
+    lazy
+      (let bv64 = unlazy bv64 in
+       let bv32 = unlazy bv32 in
+       let lit =
+         let+ n = int64 in
+         Typed.Bitv64.of_int64 n
+       in
+       let of_bv32 =
+         let+ op =
+           one_of
+             [ Typed.Bitv64.extend_i32_s
+             ; Typed.Bitv64.extend_i32_u
+             ; (fun x -> Typed.Bitv32.zero_extend 32 x)
+             ]
+         and+ x = bv32 in
+         op x
+       in
+       let concat =
+         let+ x = bv32
+         and+ y = bv32 in
+         (Typed.Bitv32.concat x y : Typed.Bitv64.t)
+       in
+       let of_float =
+         let+ op =
+           one_of
+             Typed.Bitv64.
+               [ Typed.Float64.to_bv
+               ; reinterpret_f64
+               ; trunc_sat_f64_s
+               ; trunc_sat_f64_u
+               ]
+         and+ x = unlazy f64 in
+         op x
+       in
+       alts
+         [ (true, one_of state.bv64s, 10)
+         ; (true, lit, 5)
+         ; (true, unop Bv64.unops bv64, 10)
+         ; (true, binop Bv64.binops bv64, 30)
+         ; (true, binop Bv64.shifts bv64, 10)
+         ; (true, of_bv32, 5)
+         ; (true, concat, 5)
+         ; (true, ite (unlazy bool) bv64, 5)
+         ; (fp, of_float, 5)
+         ] )
+  and f32 =
+    lazy
+      (let f32 = unlazy f32 in
+       let lit =
+         let+ x = float in
+         Typed.Float32.of_float x
+       in
+       let of_bv =
+         let+ op =
+           one_of
+             Typed.Float32.[ convert_i32_s; convert_i32_u; reinterpret_i32 ]
+         and+ x = unlazy bv32 in
+         op x
+       in
+       let of_bv64 =
+         let+ op = one_of Typed.Float32.[ convert_i64_s; convert_i64_u ]
+         and+ x = unlazy bv64 in
+         op x
+       in
+       alts
+         [ (true, one_of state.f32s, 10)
+         ; (true, lit, 5)
+         ; (true, unop Op.Float32.unops f32, 10)
+         ; (true, binop Op.Float32.binops f32, 30)
+         ; (true, ite (unlazy bool) f32, 5)
+         ; (true, unop [ Typed.Float32.demote_f64 ] (unlazy f64), 3)
+         ; (bv, of_bv, 5)
+         ; (bv, of_bv64, 3)
+         ] )
+  and f64 =
+    lazy
+      (let f64 = unlazy f64 in
+       let lit =
+         let+ x = float in
+         Typed.Float64.of_float x
+       in
+       let of_bv32 =
+         let+ op = one_of Typed.Float64.[ convert_i32_s; convert_i32_u ]
+         and+ x = unlazy bv32 in
+         op x
+       in
+       let of_bv64 =
+         let+ op =
+           one_of
+             Typed.Float64.[ convert_i64_s; convert_i64_u; reinterpret_i64 ]
+         and+ x = unlazy bv64 in
+         op x
+       in
+       alts
+         [ (true, one_of state.f64s, 10)
+         ; (true, lit, 5)
+         ; (true, unop Op.Float64.unops f64, 10)
+         ; (true, binop Op.Float64.binops f64, 30)
+         ; (true, ite (unlazy bool) f64, 5)
+         ; (true, unop [ Typed.Float64.promote_f32 ] (unlazy f32), 3)
+         ; (bv, of_bv32, 5)
+         ; (bv, of_bv64, 3)
+         ] )
+  and string =
+    lazy
+      (let string = unlazy string in
+       let int = unlazy int_ in
+       let concat =
+         let+ x = string
+         and+ y = string in
+         Typed.String.concat [ x; y ]
+       in
+       let at =
+         let+ s = string
+         and+ pos = int in
+         Typed.String.at s ~pos
+       in
+       let sub =
+         let+ s = string
+         and+ pos = int
+         and+ len = int in
+         Typed.String.sub s ~pos ~len
+       in
+       let replace =
+         let+ op = one_of Op.String.replaces
+         and+ s = string
+         and+ pattern = string
+         and+ with_ = string in
+         op s ~pattern ~with_
+       in
+       alts
+         [ (true, one_of state.strings, 10)
+         ; (true, string_lit, 5)
+         ; (true, concat, 20)
+         ; (true, replace, 5)
+         ; (true, ite (unlazy bool) string, 5)
+         ; (has_int, at, 5)
+         ; (has_int, sub, 5)
+         ; (has_int, unop Typed.String.[ of_int; of_code ] int, 3)
+         ] )
+  and array =
+    lazy
+      (let array = unlazy array in
+       let bv32 = unlazy bv32 in
+       let store =
+         let+ a = array
+         and+ i = bv32
+         and+ v = bv32 in
+         Typed.Arrays.store a i v
+       in
+       let const =
+         let+ v = bv32 in
+         Typed.Arrays.const Typed.Types.(Typed.Arrays.ty bitv32 bitv32) v
+       in
+       alts
+         [ (true, one_of state.arrays, 10)
+         ; (true, store, 20)
+         ; (true, const, 2)
+         ; (true, ite (unlazy bool) array, 5)
+         ] )
   in
-  gen_quantifier Smtml.Expr.let_in symbol_type state *)
+  unlazy bool
 
-let expr theory =
-  let open State in
-  let* state = state theory in
-  Logs.debug (fun m -> m "generating expr");
-  try with_printer Smtml.Typed.Bool.pp (boolean_expr state)
-  with Division_by_zero ->
-    Logs.warn (fun m -> m "BAD TEST (division by zero)");
-    Crowbar.bad_test ()
+(* Binds between one and three variables of possibly different sorts. *)
+and quantifier state =
+  let sort = one_of (State.sorts state) in
+  let* binder = one_of [ Expr.forall; Expr.exists ]
+  and+ sorts =
+    let+ s = sort
+    and+ s' = option sort
+    and+ s'' = option sort in
+    s :: List.filter_map Fun.id [ s'; s'' ]
+  in
+  let state, vars = List.fold_left_map State.bind state sorts in
+  let+ body = make state in
+  Typed.Unsafe.wrap (binder vars (Typed.Unsafe.unwrap body))
 
-let expr_list theory =
-  let open State in
-  let* state = state theory in
-  let expr_list = list (boolean_expr state) in
-  try
-    with_printer
-      (fun fmt expr_list ->
-        Fmt.pf fmt "%a" (Fmt.list ~sep:Fmt.semi Smtml.Typed.Bool.pp) expr_list )
-      expr_list
-  with Division_by_zero ->
-    Logs.warn (fun m -> m "BAD TEST (division by zero)");
-    Crowbar.bad_test ()
+let expr logic =
+  let gen =
+    let* logic in
+    let* state = State.gen logic in
+    make state
+  in
+  with_printer Typed.Bool.pp gen

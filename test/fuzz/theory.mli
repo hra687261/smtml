@@ -1,24 +1,46 @@
-open Crowbar
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
+
+(** Logics the fuzzer generates formulas in. *)
 
 type t =
-  | ALL  (** The logic that encompasses all theories. *)
-  | QF_BV  (** Quantifier-free bitvector theory. *)
-  | QF_BVFP  (** Quantifier-free bitvectors and floating-point arithmetic. *)
-  | QF_FP  (** Quantifier-free floating-point arithmetic. *)
-  | QF_LIA  (** Quantifier-free linear integer arithmetic. *)
-  | ONLY_BOOL
+  | QF_BOOL
+  | QF_LIA
   | LIA
+  | QF_NIA
+  | QF_LRA
+  | QF_BV
+  | QF_ABV
+  | QF_FP
+  | QF_BVFP
+  | QF_SLIA
+  | ALL
 
-val get_theory : unit -> t gen
+(** Arithmetic fragment of a numeric sort. *)
+type arith =
+  | No
+  | Linear
+  | Nonlinear
 
-val has_bv : t -> bool
+(** What a logic allows in its formulas. *)
+type features =
+  { int : arith
+  ; real : arith
+  ; bv : bool
+  ; fp : bool
+  ; arrays : bool
+  ; strings : bool
+  ; quantifiers : bool
+  }
 
-val has_fp : t -> bool
+val all : t list
 
-val has_qf_lia : t -> bool
+val features : t -> features
 
-val has_all : t -> bool
+val to_string : t -> string
 
-val has_lia : t -> bool
+val pp : t Fmt.t
 
-val print_theory : t -> unit
+(** Picks a logic uniformly. *)
+val gen : t Crowbar.gen

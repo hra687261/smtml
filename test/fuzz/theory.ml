@@ -1,42 +1,93 @@
-open Crowbar
-open Crowbar.Syntax
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
 
 type t =
-  | ALL  (** The logic that encompasses all theories. *)
-  | QF_BV  (** Quantifier-free bitvector theory. *)
-  | QF_BVFP  (** Quantifier-free bitvectors and floating-point arithmetic. *)
-  | QF_FP  (** Quantifier-free floating-point arithmetic. *)
-  | QF_LIA  (** Quantifier-free linear integer arithmetic. *)
-  | ONLY_BOOL
+  | QF_BOOL
+  | QF_LIA
   | LIA
+  | QF_NIA
+  | QF_LRA
+  | QF_BV
+  | QF_ABV
+  | QF_FP
+  | QF_BVFP
+  | QF_SLIA
+  | ALL
 
-let get_theory () =
-  let+ i = range 7 in
-  match i with
-  | 0 -> ALL
-  | 1 -> QF_BV
-  | 2 -> QF_BVFP
-  | 3 -> QF_FP
-  | 4 -> QF_LIA
-  | 5 -> ONLY_BOOL
-  | 6 -> LIA
-  | _ -> assert false
+type arith =
+  | No
+  | Linear
+  | Nonlinear
 
-let has_bv t = match t with ALL | QF_BV | QF_BVFP -> true | _ -> false
+type features =
+  { int : arith
+  ; real : arith
+  ; bv : bool
+  ; fp : bool
+  ; arrays : bool
+  ; strings : bool
+  ; quantifiers : bool
+  }
 
-let has_fp t = match t with ALL | QF_BVFP | QF_FP -> true | _ -> false
+let all =
+  [ QF_BOOL
+  ; QF_LIA
+  ; LIA
+  ; QF_NIA
+  ; QF_LRA
+  ; QF_BV
+  ; QF_ABV
+  ; QF_FP
+  ; QF_BVFP
+  ; QF_SLIA
+  ; ALL
+  ]
 
-let has_qf_lia t = match t with ALL | QF_LIA -> true | _ -> false
+let none =
+  { int = No
+  ; real = No
+  ; bv = false
+  ; fp = false
+  ; arrays = false
+  ; strings = false
+  ; quantifiers = false
+  }
 
-let has_all t = match t with ALL -> true | _ -> false
+let features = function
+  | QF_BOOL -> none
+  | QF_LIA -> { none with int = Linear }
+  | LIA -> { none with int = Linear; quantifiers = true }
+  | QF_NIA -> { none with int = Nonlinear }
+  | QF_LRA -> { none with real = Linear }
+  | QF_BV -> { none with bv = true }
+  | QF_ABV -> { none with bv = true; arrays = true }
+  | QF_FP -> { none with fp = true }
+  | QF_BVFP -> { none with bv = true; fp = true }
+  | QF_SLIA -> { none with int = Linear; strings = true }
+  | ALL ->
+    { int = Nonlinear
+    ; real = Nonlinear
+    ; bv = true
+    ; fp = true
+    ; arrays = true
+    ; strings = true
+    ; quantifiers = true
+    }
 
-let has_lia t = match t with ALL | LIA -> true | _ -> false
+let to_string = function
+  | QF_BOOL -> "QF_BOOL"
+  | QF_LIA -> "QF_LIA"
+  | LIA -> "LIA"
+  | QF_NIA -> "QF_NIA"
+  | QF_LRA -> "QF_LRA"
+  | QF_BV -> "QF_BV"
+  | QF_ABV -> "QF_ABV"
+  | QF_FP -> "QF_FP"
+  | QF_BVFP -> "QF_BVFP"
+  | QF_SLIA -> "QF_SLIA"
+  | ALL -> "ALL"
 
-let print_theory = function
-  | ALL -> Logs.app (fun m -> m "ALL...")
-  | QF_BV -> Logs.app (fun m -> m "QF_BV...")
-  | QF_BVFP -> Logs.app (fun m -> m "QF_BVFP...")
-  | QF_FP -> Logs.app (fun m -> m "QF_FP...")
-  | QF_LIA -> Logs.app (fun m -> m "QF_LIA...")
-  | ONLY_BOOL -> Logs.app (fun m -> m "ONLY_BOOL...")
-  | LIA -> Logs.app (fun m -> m "LIA...")
+let pp fmt logic = Fmt.string fmt (to_string logic)
+
+let gen = Crowbar.choose (List.map Crowbar.const all)

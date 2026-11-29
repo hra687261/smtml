@@ -1,51 +1,84 @@
-open Crowbar
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
 
-val bool_binop :
-  (Smtml.Typed.Bool.t -> Smtml.Typed.Bool.t -> Smtml.Typed.Bool.t) gen
+(** Operators the generator picks from, grouped by signature. *)
 
-val bool_unop : (Smtml.Typed.Bool.t -> Smtml.Typed.Bool.t) gen
+open Smtml
 
-val bv32_bool_bin :
-  (Smtml.Typed.Bitv32.t -> Smtml.Typed.Bitv32.t -> bool Smtml.Typed.expr) gen
+module Bool : sig
+  val unops : (Typed.Bool.t -> Typed.Bool.t) list
 
-val bv32_binop :
-  (Smtml.Typed.Bitv32.t -> Smtml.Typed.Bitv32.t -> Smtml.Typed.Bitv32.t) gen
+  val binops : (Typed.Bool.t -> Typed.Bool.t -> Typed.Bool.t) list
+end
 
-val bv32_unop : (Smtml.Typed.Bitv32.t -> Smtml.Typed.Bitv32.t) gen
+module Int : sig
+  (** Operators of linear integer arithmetic. *)
+  val linear_unops : (Typed.Int.t -> Typed.Int.t) list
 
-val rotate : (int -> Smtml.Typed.Bitv32.t -> Smtml.Typed.Bitv32.t) gen
+  val linear_binops : (Typed.Int.t -> Typed.Int.t -> Typed.Int.t) list
 
-val binop_int :
-  (Smtml.Typed.Int.t -> Smtml.Typed.Int.t -> Smtml.Typed.Int.t) gen
+  (** Operators whose second argument must be a non-zero literal to stay linear.
+  *)
+  val by_literal : (Typed.Int.t -> Typed.Int.t -> Typed.Int.t) list
 
-val unop_int : (Smtml.Typed.Int.t -> Smtml.Typed.Int.t) gen
+  val nonlinear_binops : (Typed.Int.t -> Typed.Int.t -> Typed.Int.t) list
 
-val int_bool_bin :
-  (Smtml.Typed.Int.t -> Smtml.Typed.Int.t -> bool Smtml.Typed.expr) gen
+  val cmps : (Typed.Int.t -> Typed.Int.t -> Typed.Bool.t) list
+end
 
-val binop_float32 :
-  (Smtml.Typed.Float32.t -> Smtml.Typed.Float32.t -> Smtml.Typed.Float32.t) gen
+module Real : sig
+  val linear_unops : (Typed.Real.t -> Typed.Real.t) list
 
-val unop_float32 : (Smtml.Typed.Float32.t -> Smtml.Typed.Float32.t) gen
+  val linear_binops : (Typed.Real.t -> Typed.Real.t -> Typed.Real.t) list
 
-val float32_bool_bin :
-  (Smtml.Typed.Float32.t -> Smtml.Typed.Float32.t -> bool Smtml.Typed.expr) gen
+  val by_literal : (Typed.Real.t -> Typed.Real.t -> Typed.Real.t) list
 
-val float32_bool_unop : (Smtml.Typed.Float32.t -> bool Smtml.Typed.expr) gen
+  val nonlinear_binops : (Typed.Real.t -> Typed.Real.t -> Typed.Real.t) list
 
-val float32_convert : (Smtml.Typed.Bitv32.t -> Smtml.Typed.Float32.t) gen
+  val cmps : (Typed.Real.t -> Typed.Real.t -> Typed.Bool.t) list
+end
 
-val binop_float64 :
-  (Smtml.Typed.Float64.t -> Smtml.Typed.Float64.t -> Smtml.Typed.Float64.t) gen
+module Bv (B : Typed.Bitv.S) : sig
+  val unops : (B.t -> B.t) list
 
-val unop_float64 : (Smtml.Typed.Float64.t -> Smtml.Typed.Float64.t) gen
+  val binops : (B.t -> B.t -> B.t) list
 
-val float64_bool_bin :
-  (Smtml.Typed.Float64.t -> Smtml.Typed.Float64.t -> bool Smtml.Typed.expr) gen
+  (** Shifts, with amounts kept smaller than the width. *)
+  val shifts : (B.t -> B.t -> B.t) list
 
-val float64_bool_unop : (Smtml.Typed.Float64.t -> bool Smtml.Typed.expr) gen
+  val rotates : (int -> B.t -> B.t) list
 
-val bv32_to_float64 : (Smtml.Typed.Bitv32.t -> Smtml.Typed.Float64.t) gen
+  val cmps : (B.t -> B.t -> Typed.Bool.t) list
+end
 
-(* val bv64_to_float64 : (Smtml.Typed.bitv64 Smtml.Typed.expr -> Smtml.Typed.Float64.t)
-gen *)
+module Float32 : sig
+  val unops : (Typed.Float32.t -> Typed.Float32.t) list
+
+  val binops : (Typed.Float32.t -> Typed.Float32.t -> Typed.Float32.t) list
+
+  val cmps : (Typed.Float32.t -> Typed.Float32.t -> Typed.Bool.t) list
+
+  val preds : (Typed.Float32.t -> Typed.Bool.t) list
+end
+
+module Float64 : sig
+  val unops : (Typed.Float64.t -> Typed.Float64.t) list
+
+  val binops : (Typed.Float64.t -> Typed.Float64.t -> Typed.Float64.t) list
+
+  val cmps : (Typed.Float64.t -> Typed.Float64.t -> Typed.Bool.t) list
+
+  val preds : (Typed.Float64.t -> Typed.Bool.t) list
+end
+
+module String : sig
+  val cmps : (Typed.String.t -> Typed.String.t -> Typed.Bool.t) list
+
+  val replaces :
+    (   Typed.String.t
+     -> pattern:Typed.String.t
+     -> with_:Typed.String.t
+     -> Typed.String.t )
+    list
+end

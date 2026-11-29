@@ -236,6 +236,12 @@ val bad_test : unit -> 'a
 
 (** {2:failing Failing} *)
 
+(** [fail message] generates a test failure and prints [message]. *)
+val fail : string -> 'a
+
+(** [failf format ...] is like {!fail}, with a format string. *)
+val failf : ('a, Format.formatter, unit, _) format4 -> 'a
+
 (** {2:asserting Asserting Properties} *)
 
 (** [check b] generates a test failure if [b] is false. No useful information

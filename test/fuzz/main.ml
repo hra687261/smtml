@@ -1,75 +1,35 @@
-open Crowbar
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
 
-let cmd =
-  let open Cli in
-  let open Cmdliner.Term.Syntax in
-  let+ () = Cli.setup_log
-  and+ seed
-  and+ repeat
-  and+ randomness_file
-  and+ infinity
-  and+ disable_z3
-  and+ disable_altergo
-  and+ disable_bitwuzla
-  and+ disable_cvc5
-  and+ disable_colibri2
-  and+ disable_smtzilla
-  and+ set_theory
-  and+ get_model in
-  Cmd_smt.run ~seed ~repeat ~randomness_file ~infinity ~disable_z3
-    ~disable_altergo ~disable_bitwuzla ~disable_cvc5 ~disable_colibri2
-    ~disable_smtzilla ~set_theory ~get_model
+open Cmdliner
+open Cmdliner.Term.Syntax
 
-let cmd = Cmdliner.Cmd.v Cli.crowbar_info cmd
+let print_parse =
+  let info =
+    Cmd.info "parse-reparse"
+      ~doc:"Check that printing then parsing a formula is the identity."
+  in
+  Cmd.v info
+    (let+ options = Cli.options
+     and+ logic = Cli.logic in
+     Cmd_print_parse.run options logic )
 
-let cmd_print_reparse =
-  let open Cli in
-  let open Cmdliner.Term.Syntax in
-  let+ () = Cli.setup_log
-  and+ seed
-  and+ repeat
-  and+ set_theory
-  and+ randomness_file
-  and+ infinity in
-  Cmd_print_parse.run_print_parse ~seed ~repeat ~set_theory ~randomness_file
-    ~infinity
-
-let cmd2 =
-  let info = Cmdliner.Cmd.info "parse-reparse" in
-  Cmdliner.Cmd.v info cmd_print_reparse
-
-let cmp_model =
-  let open Cli in
-  let open Cmdliner.Term.Syntax in
-  let+ () = Cli.setup_log
-  and+ seed
-  and+ repeat
-  and+ randomness_file
-  and+ infinity
-  and+ disable_z3
-  and+ disable_altergo
-  and+ disable_bitwuzla
-  and+ disable_cvc5
-  and+ disable_colibri2
-  and+ disable_smtzilla
-  and+ set_theory
-  and+ cmp_model in
-  Cmp_model.run ~seed ~repeat ~randomness_file ~infinity ~disable_z3
-    ~disable_altergo ~disable_bitwuzla ~disable_cvc5 ~disable_colibri2
-    ~disable_smtzilla ~set_theory ~cmp_model
-
-let cmd4 =
-  let info = Cmdliner.Cmd.info "model" in
-  Cmdliner.Cmd.v info cmp_model
+let solve ~models name ~doc =
+  Cmd.v (Cmd.info name ~doc)
+    (let+ options = Cli.options
+     and+ logic = Cli.logic
+     and+ solvers = Cli.solvers in
+     Cmd_solve.run options logic solvers ~models )
 
 let cli =
-  let open Cmdliner in
-  let info =
-    let doc = "Smt Fuzzer" in
-    Cmd.info "fuzz" ~doc
-  in
-  Cmd.group info [ cmd; cmd2; cmd4 ]
+  Cmd.group
+    (Cmd.info "fuzz" ~doc:"Smt.ml fuzzer")
+    [ print_parse
+    ; solve ~models:false "sat"
+        ~doc:"Check that no two solvers answer sat and unsat on a formula."
+    ; solve ~models:true "model"
+        ~doc:"Like $(b,sat), and also check the models of the solvers."
+    ]
 
-let exit_code = Cmdliner.Cmd.eval' cli
-
-let () = exit exit_code
+let () = exit (Cmd.eval' cli)

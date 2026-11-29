@@ -1,17 +1,32 @@
-type t
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
 
-val init :
-     disable_z3:bool
-  -> disable_altergo:bool
-  -> disable_bitwuzla:bool
-  -> disable_cvc5:bool
-  -> disable_colibri2:bool
-  -> disable_smtzilla:bool
-  -> t list
+(** Solvers under test, and the oracles comparing their results. *)
 
-val check_same_output : bool Smtml.Typed.expr -> t list -> bool -> bool
+open Smtml
 
-val check_same_output_and_sat :
-  Smtml.Typed.Bool.t -> t list -> [ `Sat | `Unknown | `Unsat ] option
+type answer =
+  [ `Sat of Model.t option
+  | `Unsat
+  | `Unknown
+  ]
 
-val check_model : Smtml.Typed.Bool.t -> t list -> bool
+type t = private
+  { kind : Solver_type.t
+  ; check : Expr.t list -> answer
+  }
+
+(** [make ~timeout kind] is a solver of kind [kind], each [check] call of which
+    is given [timeout] milliseconds. *)
+val make : timeout:int -> Solver_type.t -> t
+
+(** Fails the current test if a solver answered [sat] and another [unsat];
+    [unknown] is compatible with every answer. *)
+val check_answers : t list -> Typed.Bool.t -> unit
+
+(** Like {!check_answers}, and also fails the current test if a model does not
+    satisfy the formula, either by evaluation or, when the formula does not
+    evaluate to a constant (quantifiers, partial models), because another solver
+    proves the formula instantiated with the model to be unsatisfiable. *)
+val check_models : t list -> Typed.Bool.t -> unit

@@ -1,10 +1,9 @@
 (executable
- (public_name main)
+ (name main)
  (modules
   cli
   cmd_print_parse
-  cmd_smt
-  cmp_model
+  cmd_solve
   crowbar
   gen
   main
@@ -22,7 +21,18 @@
   logs.cli
   logs.fmt
   smtml
-  smtml.prelude
   str
   unix
   zarith))
+
+; A short, deterministic run on the logics the smtml text format can
+; represent, as a smoke test.
+
+(rule
+ (alias runtest)
+ (action
+  (progn
+   (run %{exe:main.exe} parse-reparse --logic QF_BOOL -r 200 -s 0)
+   (run %{exe:main.exe} parse-reparse --logic QF_LIA -r 200 -s 0)
+   (run %{exe:main.exe} parse-reparse --logic QF_NIA -r 200 -s 0)
+   (run %{exe:main.exe} parse-reparse --logic QF_FP -r 200 -s 0))))

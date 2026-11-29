@@ -1,7 +1,8 @@
-val run_print_parse :
-     seed:int64 option
-  -> repeat:int
-  -> set_theory:Theory.t option
-  -> randomness_file:string option
-  -> infinity:bool
-  -> int
+(* SPDX-License-Identifier: MIT *)
+(* Copyright (C) 2023-2026 formalsec *)
+(* Written by the Smtml programmers *)
+
+(** Checks that printing a formula and parsing it back gives the same formula.
+*)
+
+val run : Cli.options -> Theory.t Crowbar.gen -> int

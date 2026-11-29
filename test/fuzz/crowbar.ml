@@ -315,22 +315,15 @@ let shuffle_arr arr =
 
 let shuffle l = map [ shuffle_arr (Array.of_list l) ] Array.to_list
 
-(* exception GenFailed of exn * Printexc.raw_backtrace * unit printer *)
-
+(* [find_elt l n] is the generator whose weight interval contains [n]. *)
 let rec find_elt l n =
-  (* Logs.app (fun m -> m "find_elt : %d" n); *)
   match l with
-  | [] ->
-    Logs.app (fun m -> m "mauvais poids : %d" n);
-    assert false
-  | (gen, poids) :: tl ->
-    (* Logs.app (fun m -> m "poids  gen : %d" poids); *)
-    if n <= poids then gen else find_elt tl (n - poids)
+  | [] -> assert false
+  | (gen, weight) :: tl -> if n < weight then gen else find_elt tl (n - weight)
 
 let rec generate : type a. int -> state -> a gen -> a * unit printer =
  fun size input gen ->
   if size <= 1 && gen.small_examples <> [] then
-    (* Logs.app (fun m -> m "fin du fuel"); *)
     let n = choose_int (List.length gen.small_examples) input in
     (List.nth gen.small_examples n, fun ppf () -> pp ppf "?")
   else
@@ -349,10 +342,7 @@ let rec generate : type a. int -> state -> a gen -> a * unit printer =
             acc + v )
           0 gens
       in
-      (* Logs.app (fun m -> m "poids total : %d" n); *)
-      (* let n = Random.int_in_range ~min:1 ~max:n in *)
       let n = choose_int n input in
-      (* Logs.app (fun m -> m "poids random : %d" n); *)
       let v, pv = generate size input (find_elt gens n) in
       (v, fun ppf () -> pp ppf "#%d %a" n pv ())
     | Map ([], k) -> (k, fun ppf () -> pp ppf "?")
@@ -372,9 +362,9 @@ let rec generate : type a. int -> state -> a gen -> a * unit printer =
         begin match v with
         | Ok v -> (v, pvs)
         | Error (_, _) ->
-          (* Logs.app(fun m -> m "ds error %s" (Printexc.to_string e)); *)
+          (* The mapped function raised (e.g. [Division_by_zero] while
+             simplifying constants), generate another value instead. *)
           loop ()
-        (* raise (GenFailed (e, bt, pvs)) *)
         end
       in
       loop ()
@@ -459,6 +449,10 @@ and gen_apply : type k res.
   in
   (v, pvs)
 
+let fail s = raise (FailedTest (fun ppf () -> pp ppf "%s" s))
+
+let failf format = Format.kasprintf fail format
+
 let check = function
   | true -> ()
   | false -> raise (FailedTest (fun ppf () -> pp ppf "check false"))
@@ -470,7 +464,6 @@ type test = Test : string * ('f, unit) gens * 'f -> test
 type test_status =
   | TestPass of unit printer
   | BadInput of string
-  (* | GenFail of exn * Printexc.raw_backtrace * unit printer *)
   | TestExn of exn * Printexc.raw_backtrace * unit printer
   | TestFail of unit printer * unit printer
 
@@ -483,12 +476,10 @@ let run_once (gens : (_, unit) gens) f state =
   | Error (FailedTest p, _), pvs -> TestFail (p, pvs)
   | Error (e, bt), pvs -> TestExn (e, bt, pvs)
   | exception BadTest s -> BadInput s
-(* | exception GenFailed (e, bt, pvs) -> GenFail (e, bt, pvs) *)
 
 let classify_status = function
   | TestPass _ -> `Pass
   | BadInput _ -> `Bad
-  (* | GenFail _ -> `Fail slightly dubious... *)
   | TestExn _ | TestFail _ -> `Fail
 
 let print_status status =
@@ -503,14 +494,6 @@ let print_status status =
     Logs.debug (fun m ->
       m "When given the input:@.@[<v 4>@,%a@,@]@.the test passed." pvs () )
   | BadInput s -> Logs.debug (fun m -> m "The testcase was invalid:@.%s" s)
-  (* | GenFail (e, bt, pvs) ->
-    Logs.debug (fun m ->
-      m
-        "When given the input:@.@[<4>%a@]@.the testcase generator threw an \
-         exception:@.@[<v 4>@,\
-         %a@,\
-         @]"
-        pvs () print_ex (e, bt) ) *)
   | TestExn (e, bt, pvs) ->
     Logs.err (fun m ->
       m
@@ -556,23 +539,15 @@ let run_test ~mode (Test (name, gens, f)) =
       let seedsrc = prng_state_of_seed seedseed in
       while !npass < iters && classify_status !worst_status = `Pass do
         Logs.debug (fun m -> m "new test iteration");
-        let run_generation () =
-          let seed = Random.State.int64 seedsrc Int64.max_int in
-          let state =
-            { chan = src_of_seed seed
-            ; buf = Bytes.make 256 '0'
-            ; offset = 0
-            ; len = 0
-            }
-          in
-          match run_once gens f state with
-          (* | GenFail _ -> 
-          (* | (exception GenFailed _) -> *)
-            Logs.warn (fun m -> m "generation failed, retrying");
-            run_generation () *)
-          | status -> status
+        let seed = Random.State.int64 seedsrc Int64.max_int in
+        let state =
+          { chan = src_of_seed seed
+          ; buf = Bytes.make 256 '0'
+          ; offset = 0
+          ; len = 0
+          }
         in
-        let status = run_generation () in
+        let status = run_once gens f state in
         begin match classify_status status with
         | `Pass -> incr npass
         | `Bad -> incr nbad
@@ -605,10 +580,12 @@ let run_test ~seed ~repeat ~randomness_file ~infinity ~test =
     in
     if infinity then begin
       Logs.debug (fun m -> m "infinite mode");
+      (* Each test gets its own seed, derived from [seed]. *)
+      let seedsrc = prng_state_of_seed seed in
       let rec go ntests =
         if ntests mod 10000 = 0 then
           Logs.app (fun m -> m "%d tests passed" ntests);
-        let chan = src_of_seed seed in
+        let chan = src_of_seed (Random.State.int64 seedsrc Int64.max_int) in
         let state = { chan; buf = Bytes.make 256 '0'; offset = 0; len = 0 } in
         match classify_status (run_test ~mode:(`Once state) test) with
         | `Fail ->
